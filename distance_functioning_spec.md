@@ -77,7 +77,40 @@ To specify this control behaviour cleanly, we make the following system assumpti
 
 ## 5. Model-Based Specification
 
-### 5.1 Activity Diagram of the Control Loop
+### 5.1 Driving Mode State Machine
+Shows how a following truck switches between **Normal Mode**, **Safe Mode**, and **Split Mode**:
+
+```mermaid
+stateDiagram-v2
+    direction TB
+
+    [*] --> Normal
+
+    state "Normal Mode (16 m gap)" as Normal
+    Normal : Radar + V2V + GPS active
+    Normal : Time gap = 0.5 s
+
+    state "Safe Mode (36 m gap)" as Safe
+    Safe : Radar only, speed reduced
+    Safe : Time gap = 1.4 s
+
+    state "Split Mode (New Leader)" as Split
+    Split : Leads rear group independently
+    Split : Catches up within speed limit
+
+    Normal --> Safe : Comm lost (>= 200 ms)
+    Safe --> Normal : Comm + GPS restored
+
+    Normal --> Split : Gap > 32 m or Cut-in
+    Safe --> Split : Gap > 72 m or Target lost
+    Split --> Normal : Gap <= 24 m + Leader OK
+```
+
+* **Normal ↔ Safe:** Brief wireless delays (`< 200 ms`, including *Suspect* at `100 ms`) stay in **Normal Mode**. If silence reaches **200 ms** (e.g., tunnel), the truck enters **Safe Mode** (widens gap to `36 m`, slows down, keeps same leader) and returns to **Normal Mode** once V2V + GPS recover.
+* **Normal / Safe → Split:** If the gap exceeds the split limit (`> 32 m` in Normal, `> 72 m` in Safe) or a car cuts in (`|radar - GPS| > 5 m`), the truck becomes the **New Leader** of the rear group.
+* **Split → Normal:** Rejoining happens only in **Normal Mode** when the gap closes to `≤ 24 m`, no foreign vehicle is in between (`diff ≤ 5 m`), and the front leader approves.
+
+### 5.2 Activity Diagram of the Control Loop
 
 ```mermaid
 flowchart TD
