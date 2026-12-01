@@ -1,3 +1,4 @@
+
 # Disturbance Handling — ESE Task 1
 
 This part covers how the truck platoon reacts to external disturbances: **tunnel**, **cut-in** and **breakdown**.
@@ -17,9 +18,8 @@ It contains the requirements, the block definition of the external environment, 
 
 ## 2. Block Definition Diagram — External Environment
 
+<img width="880" height="700" alt="block_diagram" src="https://github.com/user-attachments/assets/e3e65863-55a4-415f-8fe7-e5940cbb7499" />
 
-
-<img width="880" height="600" alt="block_diagram" src="https://github.com/user-attachments/assets/d770a92e-08b5-4236-91e9-b3dffe2c3308" />
 
 
 **Structure**
