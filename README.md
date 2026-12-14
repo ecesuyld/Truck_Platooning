@@ -1,84 +1,100 @@
+# Truck Platooning – Analysis Model (ESE Task 1)
 
-# Disturbance Handling — ESE Task 1
+## 1. System Boundary
 
-This part covers how the truck platoon reacts to external disturbances: **tunnel**, **cut-in** and **breakdown**.
-It contains the requirements, the block definition of the external environment, an activity diagram for traffic light separation, and a sequence diagram of the interaction between the trucks and the external environment.
+- **System:** platooning control software on each truck. All 4 trucks run the same software.
+- **Principle:**
+  - Causes and measurements are outside the system (environment actors, e.g. radar, GPS, traffic light, tunnel, cut-in vehicle: external factors that we do not design).
+  - Decisions and reactions are inside (the part we develop as software).
+ 
+    
+## 2. Requirements
 
----
+| ID | Requirement | Use Case |
+|---|---|---|
+| REQ-01 | Each truck shall send a StatusMessage (ID, seq, timestamp, position, speed, state, leader ID) to its neighbouring trucks every 50 ms. | UC2 |
+| REQ-02 | A truck shall mark the link as Suspect after 100 ms and as Lost after 200 ms without a received message. | UC5 |
+| REQ-03 | In normal mode, a following truck shall keep a radar-measured gap of 5 m + 0.5 s × speed (≈16 m at 80 km/h). | UC2 |
+| REQ-04 | When the link is Lost while the preceding truck is still detected by radar, the truck shall enter safe mode: widen the gap to 5 m + 1.4 s × speed (≈36 m), reduce speed, and keep the current leader. | UC5 |
+| REQ-05 | If the radar gap to the preceding truck exceeds 2 × the target gap of the current mode (32 m normal, 72 m safe), the truck shall become a new leader. | UC3 |
+| REQ-06 | A new leader shall immediately send NewLeader to the trucks behind it, and the former leader shall remove the separated trucks from its member list. | UC3 |
+| REQ-07 | If the radar distance and the GPS distance to the preceding truck differ by more than 5 m, the truck shall treat the vehicle ahead as a cut-in vehicle, widen the gap, and split from the platoon. | UC3 |
+| REQ-08 | A rear leader shall send JoinRequest only if the gap is ≤ 1.5 × the target gap (24 m), the preceding truck is detected by radar, and radar and GPS distances differ by ≤ 5 m. On JoinAck, it shall become a follower. | UC4 |
+| REQ-09 | On receiving EmergencyBrake, a truck shall brake first, then forward the message to the truck behind and reply with Ack. It shall resend the message if no Ack is received. | UC6 |
+| REQ-10 | Each truck shall store a copy of the route, destination and member list received from the leader, so that any truck can take over as leader. | UC2, UC7 |
 
-## 1. Requirements
 
-| Requirement | Source |
+
+## 3. Use Case
+### Actors
+
+| Actor | Meaning |
 |---|---|
-| **Tunnel:** When a truck receives no message from the preceding truck for 200 ms while its radar still detects that truck, the truck shall switch to safe mode, increase its driving gap to 5 m + 1.4 s × speed (≈ 36 m at 80 km/h), reduce its speed, and keep the current leader. When communication is restored, the truck shall return to normal mode (≈ 16 m). | Scenario: tunnel |
-| **Cut-in:** When the difference between the radar distance and the GPS distance to the preceding truck exceeds 5 m, the truck shall consider a non-platoon vehicle to be in front, widen its driving gap, become the leader of a new platoon, and notify the trucks behind it. | Scenario: cut-in |
-| **Breakdown:** When a truck has low fuel or a breakdown, it shall notify the leader and warn the following truck before it decelerates and leaves the platoon; the following truck shall close the gap. If the leader itself fails, truck 2 shall take over as leader. | Scenario: breakdown |
+| Driver | Decides to join or leave the platoon |
+| Other Truck | Platoon member; exchanges messages via V2V |
+| Environment | External factors: traffic light, tunnel, cut-in vehicle, accident/obstacle |
 
----
+### Use case table
 
-## 2. Block Definition Diagram — External Environment
+| # | Use Case | Scenario Ref. | Actor | Included Behavior | Team UC |
+|---|---|---|---|---|---|
+| UC1 | Form platoon | 8-1 | Driver | Send join request → Leader approves → Assign order | UC-41 |
+| UC2 | Drive in platoon | 1, 2, 3 | Other Truck | Exchange status (50 ms), Share platoon info, Keep distance with radar | UC-11, 13, 31 |
+| UC3 | Split platoon | 4-1, 5 | Environment (traffic light, cut-in vehicle), Other Truck | Detect gap too large, Become new leader | UC-21, 22, 32, 42 |
+| UC4 | Rejoin platoon | 6-1 – 6-4 | Other Truck | Compare GPS distance with radar, Catch up within speed limit, Hand over leadership | UC-33, 34, 43 |
+| UC5 | Drive in safe mode | 4-2, 7-3 | Environment (tunnel) | Detect communication loss (200 ms), Widen gap to 36 m | UC-12, 23 |
+| UC6 | Emergency brake | 7-1 | Environment (accident, obstacle) | Relay emergency brake, Receive Ack | UC-14 |
+| UC7 | Handle truck failure | 7-2 | Other Truck | Leave platoon, Close gap, Become new leader (if leader fails) | UC-24 |
+| UC8 | Leave platoon | 8-2 | Driver | Notify leave, Update member list | UC-44 |
 
-<img width="880" height="700" alt="block_diagram" src="https://github.com/user-attachments/assets/e3e65863-55a4-415f-8fe7-e5940cbb7499" />
+## 4. UC3 Split Platoon
 
+**Owner:** Stella
 
+### 4.1 Overview
 
-**Structure**
-- The diagram consists of **4 blocks**: one system block (`Truck`) in the center and three external blocks (`Traffic Light`, `Tunnel`, `Other Vehicle`) around it.
-- Each external block has three compartments: **name** (`«block» «external»`), **values** (the information it has) and **operations** (what it can do).
-- The lines between the blocks are **associations**. The label on each line describes how the external block affects the truck.
+- **Triggers:** traffic light (gap too large), cut-in vehicle
+- **Actors:** Environment (traffic light, cut-in vehicle), Other Truck
+- **Related requirements:** REQ-03, REQ-05, REQ-06, REQ-07
 
-| Block | Values | Operations | Effect on the truck |
-|---|---|---|---|
-| **Truck** `«system»` | – | – | The system under design. Its internal blocks are defined in the other parts. |
-| **Traffic Light** `«external»` | `state : {Red, Yellow, Green}`<br>`position : m` | `switchState()` | **stops** — stops some trucks so the gap grows → platoon split |
-| **Tunnel** `«external»` | `entryPosition : m`<br>`length : m` | `blocksSignal()` | **blocks signal** — communication and GPS are lost → safe mode |
-| **Other Vehicle** `«external»` | `position : m`<br>`speed : km/h`<br>`length : m` | `cutIn()`<br>`leave()` | **detected by radar** — seen by radar but cannot communicate → radar and GPS distance differ → split |
+### 4.2 Block Definition Diagram
 
----
+- **System:** Truck
+- **Internal blocks:** GapMonitor, CutInDetector, SplitManager, RoleManager, CommunicationUnit
+- **External blocks:** RadarSensor, GPSReceiver, OtherTruck, TrafficLight, CutInVehicle
 
-## 3. Activity Diagram — Traffic Light Separation
-
-<img width="684" height="710" alt="activity_diagram" src="https://github.com/user-attachments/assets/e8d95d86-4bee-4f2c-8e54-36563e7be430" />
-
-
-**Structure**
-- The diagram is divided into **3 partitions (swimlanes)**: `Leader (Truck 1)`, `Truck 3` and `Truck 4`.
-- **Rounded boxes** are actions, the **diamond** is a decision, the **black bars** are fork/join (actions that happen at the same time), and the **pentagon shapes** are send/receive signal actions.
-- **Solid arrows** show the control flow inside one truck; **dashed arrows** show signals sent between trucks.
-
-| Step | Partition | Action | Description |
-|---|---|---|---|
-| 1 | Truck 3 | Stop at red traffic light | Truck 1 and 2 pass the light, Truck 3 stops. |
-| 2 | Truck 3 | Measure gap with radar | Truck 3 measures the gap to the preceding truck. |
-| 3 | Truck 3 | Decision: gap > 2 × driving gap? | No → keep measuring. Yes (> 32 m in normal mode, > 72 m in safe mode) → go on. |
-| 4 | Truck 3 | Become new leader | The truck directly behind the break becomes the new leader. |
-| 5 | Truck 3 | Fork: send two notifications | Notify the leader (split notice) and send `NewLeader` to Truck 4 at the same time. |
-| 6 | Leader | Receive split notice → remove Truck 3 and 4 | The leader updates its member list and continues as platoon 1–2. |
-| 7 | Truck 4 | Receive `NewLeader` → update leader ID | Truck 4 now follows Truck 3. |
-| 8 | Truck 3 | Join → lead platoon 3–4 | Two separate platoons (1–2 and 3–4) continue driving. |
-
-> The split is decided by radar. Communication is still connected at this point (< 300 m), so the notifications can be sent.
-
----
-
-## 4. Sequence Diagram — Trucks and External Environment
-
-<img width="793" height="656" alt="sequence_diagram" src="https://github.com/user-attachments/assets/f2a8c398-e4e6-42ee-86b0-07ce5303f471" />
+<img width="753" height="442" alt="image" src="https://github.com/user-attachments/assets/00a694b1-c282-473d-9553-6603e56b7196" />
 
 
-**Structure**
-- The diagram has **7 lifelines**: 3 external elements (`Traffic Light`, `Tunnel`, `Other Vehicle`) and 4 trucks (`Truck 1 (Leader)`, `Truck 2`, `Truck 3`, `Truck 4`).
-- Time flows from **top to bottom**.
-- One **`alt` fragment** separates three situations: `[traffic light]`, `[tunnel]` and `[cut-in]`.
-- Arrows from the environment are **events the trucks detect**; arrows between trucks are **communication messages**. Yellow boxes show decisions a truck makes on its own.
+### 4.3 Activity Diagram
 
-| Situation | From → To | Message / Event | Truck reaction |
-|---|---|---|---|
-| **Traffic light** | Traffic Light → Truck 3 | `red` | Truck 3 stops; gap > 32 m → becomes leader |
-| | Truck 3 → Truck 4 | `NewLeader` | Truck 4 follows Truck 3 |
-| | Truck 3 → Truck 1 | `split notice` | Leader removes Truck 3 and 4 from the member list |
-| **Tunnel** | Tunnel → all trucks | `signal blocked` | No response for 200 ms → safe mode (gap ≈ 36 m), leader kept |
-| | Tunnel → all trucks | `signal restored` | Communication back → normal mode (gap ≈ 16 m) |
-| **Cut-in** | Other Vehicle → Truck 3 | `cuts in` (detected by radar) | Radar and GPS distance differ > 5 m → widen gap, become leader |
-| | Truck 3 → Truck 4 | `NewLeader` | Truck 4 follows Truck 3 |
+- **Flow:** drive in platoon → measure → check split condition → (cut-in vehicle: widen gap) → become new leader → send NewLeader → update member list → drive as two platoons → end
+- **[else]** loops back to measurement.
+  
+<img width="486" height="780" alt="image" src="https://github.com/user-attachments/assets/cd10e509-97c7-421b-b54b-3d25c929e5aa" />
 
+
+
+### 4.4 Sequence Diagram
+
+- **Lifelines:** Truck 1–4 (Other Truck), Radar, GPS (of Truck 3)
+- **Fragments:**
+  - `loop`: status exchange every 50 ms
+  - `alt`: split vs. else
+  - `opt`: widen gap for cut-in vehicle
+  - `par`: two platoons exchange status
+  - 
+<img width="727" height="669" alt="image" src="https://github.com/user-attachments/assets/30c930d1-51ca-43e2-9525-0363da0cd8a0" />
+
+
+### 4.5 Design Decisions
+
+| Decision | Reason |
+|---|---|
+| Split is decided by sensor, notified by communication | No request or approval, so two trucks cannot both claim to be leader. The decision is also fast. |
+| Tunnel is not a split trigger | Tunnel leads to safe mode (UC5). If the gap exceeds 72 m, the gap rule handles it. |
+| Emergency brake is excluded | All trucks brake together and the platoon is kept (UC6). |
+| Rejoin is excluded | Handled in UC4. |
+| Cut-in check uses \|radar − GPS\| > 5 m | Sensor noise makes exact 0 unrealistic. A cut-in vehicle makes radar < GPS. |
+| No `getTrafficLight()` | The system does not read traffic lights; it only sees the gap through radar. |
+| Other Truck and cut-in vehicle are separate | Other Truck communicates as a platoon member; a cut-in vehicle does not and is detected only by sensors. |
