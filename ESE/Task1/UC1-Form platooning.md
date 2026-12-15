@@ -59,51 +59,23 @@
 - **External actors:** Driver, JoiningTruck
 
 ```mermaid
-classDiagram
-    class Truck {
-        <<system>>
-    }
-    class PlatoonManager {
-        <<manager>>
-        formPlatoon()
-        openForJoining()
-        handleJoinRequest()
-        checkMemberLimit()
-        assignJoiningOrder()
-        closeToJoinRequests()
-    }
-    class CommunicationUnit {
-        <<communication>>
-        announcePlatoon()
-        receiveJoinRequest()
-        sendJoinAcknowledgement()
-        broadcastMemberUpdate()
-    }
-    class PlatoonDataStorage {
-        <<storage>>
-        platoonID : ID
-        leaderID : ID
-        memberList : TruckID[4]
-        memberCount : integer
-        maxMembers : 4
-        joinStatus : Open or Closed
-        order : integer
-    }
-    class LeadDriver {
-        <<actor>>
-    }
-    class JoiningTruck {
-        <<actor>>
-    }
+%%{init: {"flowchart": {"wrappingWidth": 280}}}%%
+flowchart LR
+    LeadDriver["Lead driver"]
 
-    Truck *-- PlatoonManager
-    Truck *-- CommunicationUnit
-    Truck *-- PlatoonDataStorage
-    PlatoonManager --> PlatoonDataStorage : create and update
-    PlatoonManager --> CommunicationUnit : send and receive
-    LeadDriver --> PlatoonManager : initiate
-    CommunicationUnit --> JoiningTruck : info and ack
-    JoiningTruck --> CommunicationUnit : join request
+    subgraph Truck["Truck - system"]
+        direction LR
+        PlatoonManager["Platoon Manager<br/>Manages formation and join requests<br/><br/>formPlatoon()<br/>openForJoining()<br/>handleJoinRequest()<br/>checkLimit()<br/>assignOrder()<br/>closeToJoin()"]
+        PlatoonDataStorage["Platoon Data Storage<br/>Stores roster and join state<br/><br/>platoonID<br/>leaderID<br/>memberList<br/>memberCount<br/>maxMembers = 4<br/>joinStatus: Open/Closed<br/>order"]
+        CommunicationUnit["Communication Unit<br/>Sends join replies and roster updates<br/><br/>announcePlatoon()<br/>receiveJoinRequest()<br/>sendJoinAck()<br/>broadcastMemberUpdate()"]
+        PlatoonManager -->|"create / update"| PlatoonDataStorage
+        PlatoonManager -->|"send / receive"| CommunicationUnit
+    end
+
+    JoiningTruck["Joining truck"]
+    LeadDriver -->|"initiate"| PlatoonManager
+    CommunicationUnit -->|"PlatoonInfo / JoinAck"| JoiningTruck
+    JoiningTruck -->|"JoinRequest"| CommunicationUnit
 ```
 
 `PlatoonDataStorage` keeps a maximum of four members; `memberCount` includes the lead truck, and `joinStatus` is `Open` or `Closed`.
