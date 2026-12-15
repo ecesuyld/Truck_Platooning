@@ -51,7 +51,6 @@
 - **Actors:** Driver, Lead Truck, Joining Truck.
 - **Related requirements:** REQ-11, REQ-12, REQ-13, REQ-14.
 - **Main flow:** the lead truck's driver initiates platoon formation → lead truck creates the platoon and opens it to join requests → joining truck sends `JoinRequest` → lead truck accepts → lead truck assigns the joining truck's order, updates the member list and count, and sends `JoinAck` and updated `PlatoonInfo` → when the count reaches four, the lead truck closes the platoon to new members.
-- **Alternative flows:** the lead truck declines a request while the platoon is open → it sends `JoinAck` with a declined result; the truck is not added. A request received when the platoon is closed/full → the lead truck sends `JoinAck` with a full/closed result.
 
 ### 4.2 Block Definition Diagram
 
