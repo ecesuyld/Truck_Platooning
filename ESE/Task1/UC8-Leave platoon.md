@@ -28,3 +28,36 @@
 | REQ-15 | When a truck's driver initiates leaving the platoon at the destination, the truck shall notify the leader and trailing trucks, decelerate, and exit the platoon. | UC8 |
 | REQ-16 | When a truck leaves the platoon, trailing trucks shall close the gap and the leader shall update the member list. | UC8 |
 | REQ-17 | If the leaving truck is the lead truck, it shall transfer leadership to the next truck in the platoon before or upon exiting. | UC8 |
+
+## 3. Use Case
+### Actors
+
+| Actor | Meaning |
+| --- | --- |
+| Driver | Initiates leaving the platoon |
+| Lead Truck | Receives the leave notification, updates the member list, and transfers leadership if it is the truck leaving |
+| Trailing Truck | Receives the leave notification, closes the gap (or assumes leadership if the lead truck leaves) |
+
+### Use case table
+
+| # | Use Case | Scenario Ref. | Actor | Included Behavior | Team UC |
+|---|---|---|---|---|---|
+| UC1 | Form platoon | 8-1 | Driver | Send join request → Leader approves → Assign order | UC-41 |
+| UC2 | Drive in platoon | 1, 2, 3 | Other Truck | Exchange status (50 ms), Share platoon info, Keep distance with radar | UC-11, 13, 31 |
+| UC3 | Split platoon | 4-1, 5 | Environment (traffic light, cut-in vehicle), Other Truck | Detect gap too large, Become new leader | UC-21, 22, 32, 42 |
+| UC4 | Rejoin platoon | 6-1 – 6-4 | Other Truck | Compare GPS distance with radar, Catch up within speed limit, Hand over leadership | UC-33, 34, 43 |
+| UC5 | Drive in safe mode | 4-2, 7-3 | Environment (tunnel) | Detect communication loss (200 ms), Widen gap to 36 m | UC-12, 23 |
+| UC6 | Emergency brake | 7-1 | Environment (accident, obstacle) | Relay emergency brake, Receive Ack | UC-14 |
+| UC7 | Handle truck failure | 7-2 | Other Truck | Leave platoon, Close gap, Become new leader (if leader fails) | UC-24 |
+| UC8 | Leave platoon | 8-2 | Driver | Notify leave, Update member list | UC-44 |
+
+## 4. UC8 Leave Platoon
+
+**Owner:** Elizabeth
+
+### 4.1 Overview
+
+* **Triggers:** the truck's driver initiates leaving the platoon.
+* **Actors:** Driver, Lead Truck, Trailing Truck.
+* **Related requirements:** REQ-15, REQ-16, REQ-17.
+* **Main flow:** the truck's driver initiates leaving the platoon → leaving truck notifies the lead truck and warns trailing trucks → if the leaving truck is the lead truck, leadership is transferred to the next truck in the platoon → leaving truck decelerates and exits the platoon → lead truck updates the member list while trailing trucks close the gap.
