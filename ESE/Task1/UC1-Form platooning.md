@@ -63,20 +63,20 @@ classDiagram
     class Truck {
         <<system>>
     }
-    class PlatoonManager {
+    class PlatoonMgr {
         <<manager>>
         formAndOpen()
-        handleJoinRequest()
+        handleRequest()
         checkCapacity()
         closeToJoin()
     }
-    class CommunicationUnit {
+    class CommsUnit {
         <<communication>>
         sendInfo()
-        receiveRequest()
+        receiveJoin()
         sendAck()
     }
-    class PlatoonDataStorage {
+    class DataStore {
         <<storage>>
         platoonID
         leaderID
@@ -86,21 +86,21 @@ classDiagram
         joinStatus
         order
     }
-    class Driver {
+    class LeadDriver {
         <<actor>>
     }
     class JoiningTruck {
         <<actor>>
     }
 
-    Truck *-- PlatoonManager
-    Truck *-- CommunicationUnit
-    Truck *-- PlatoonDataStorage
-    PlatoonManager --> PlatoonDataStorage : creates / updates
-    PlatoonManager --> CommunicationUnit : requests messages
-    Driver --> PlatoonManager : formation initiation
-    CommunicationUnit --> JoiningTruck : PlatoonInfo / JoinAck
-    JoiningTruck --> CommunicationUnit : JoinRequest
+    Truck *-- PlatoonMgr
+    Truck *-- CommsUnit
+    Truck *-- DataStore
+    PlatoonMgr --> DataStore : create and update
+    PlatoonMgr --> CommsUnit : send and receive
+    LeadDriver --> PlatoonMgr : initiate
+    CommsUnit --> JoiningTruck : info and ack
+    JoiningTruck --> CommsUnit : join request
 ```
 
 `PlatoonDataStorage` keeps a maximum of four members; `memberCount` includes the lead truck, and `joinStatus` is `Open` or `Closed`.
@@ -113,31 +113,32 @@ classDiagram
 ```mermaid
 flowchart TD
     Start((Start))
-    FormReq["Driver initiates<br/>platoon formation"]
-    Form["Create platoon"]
-    Initialize["Count = 1 (lead)<br/>Max = 4"]
-    Open["Join status: Open"]
-    Announce["Broadcast: Open"]
-    Wait["Wait for request"]
-    Request["Receive request"]
+    FormReq["Driver initiates<br/>formation"]
+    Form["Create<br/>platoon"]
+    Initialize["Count 1: lead<br/>Max count: 4"]
+    Open["Join status<br/>Open"]
+    Announce["Broadcast<br/>Open"]
+    Wait["Wait for<br/>request"]
+    Request["Receive<br/>request"]
     Capacity{"Closed or<br/>count = 4?"}
-    Full["Decline: full"]
-    Decide{"Lead accepts?"}
-    Decline["Decline: leader decision"]
-    Assign["Assign order"]
-    Update["Add member<br/>count + 1"]
-    AcceptClosed["Accept: send order"]
-    AcceptOpen["Accept: send order"]
+    Full["Decline:<br/>full"]
+    Decide{"Lead<br/>accepts?"}
+    Decline["Decline:<br/>by leader"]
+    Assign["Assign<br/>order"]
+    Update["Add<br/>member"]
+    Increment["Increment<br/>count"]
+    AcceptClosed["Accept:<br/>send order"]
+    AcceptOpen["Accept:<br/>send order"]
     AtCapacity{"Count = 4?"}
-    Close["Set status: Closed"]
-    InfoClosed["Broadcast: Closed<br/>4 members"]
-    InfoOpen["Broadcast: Open"]
+    Close["Set status<br/>Closed"]
+    InfoClosed["Broadcast Closed<br/>(4 members)"]
+    InfoOpen["Broadcast<br/>Open"]
     Start --> FormReq --> Form --> Initialize --> Open --> Announce --> Wait
     Wait --> Request --> Capacity
     Capacity -- Yes --> Full --> Wait
     Capacity -- No --> Decide
     Decide -- No --> Decline --> Wait
-    Decide -- Yes --> Assign --> Update --> AtCapacity
+    Decide -- Yes --> Assign --> Update --> Increment --> AtCapacity
     AtCapacity -- Yes --> Close --> AcceptClosed --> InfoClosed --> Wait
     AtCapacity -- No --> AcceptOpen --> InfoOpen --> Wait
 ```
