@@ -43,125 +43,20 @@ The table below defines **every message sent in the system**, **its payload**, *
 | **UC8**<br>Leave platoon | **`LeaveRequest`** | Leaving Truck → Leader & Direct Neighbors<br>*(Driver initiates planned exit)* | `leaving_truck_id`, `role`, `exit_reason` (`DESTINATION` / `DRIVER_EXIT`) | **`LeaveAck(corr_seq)`** from Leader *(+ **`LeadershipHandover`** to Truck 2 first if the leaving truck is the Leader)*, followed by updated **`PlatoonInfo`** to remaining trucks | Retry every `50 ms` (max 3 tries). If no `LeaveAck`, truck widens gap to Safe Mode distance (`36 m`), signals indicator, and exits safely under driver/radar control. |
 
 ---
+## 4. Interaction Sequence Diagram — Request–Response Handshake (`UC1` Join / `UC4` Rejoin)
 
-## 4. Interaction Sequence Diagrams (Message & Return Patterns)
-
-### 4.1 Pattern A — Periodic Fire-and-Forget & `200 ms` Timeout (`UC2` & `UC5`)
-```mermaid
-sequenceDiagram
-    participant T1 as Preceding Truck
-    participant T2 as Following Truck (DDS Liveliness Monitor)
-
-    loop Every 50 ms (Normal Mode)
-        T1->>T2: TruckStatus(seq=10, gps, speed) [BEST_EFFORT, No ACK]
-        T2->>T1: TruckStatus(seq=10, gps, speed) [BEST_EFFORT, No ACK]
-    end
-
-    Note over T1,T2: Trucks enter Tunnel — IEEE 802.11p V2V & GPS blocked
-    T1--xT2: TruckStatus(seq=11) [Dropped]
-    Note right of T2: 100 ms silence -> Link = Suspect (stay Normal, 16 m)
-    T1--xT2: TruckStatus(seq=12..14) [Dropped]
-    Note right of T2: 200 ms silence -> DDS Liveliness Lost!<br/>Link = Lost -> Switch to Safe Mode (36 m radar gap)
-
-    Note over T1,T2: Exit Tunnel — Signal restored
-    T1->>T2: TruckStatus(seq=50, gps, speed)
-    Note right of T2: Link = Connected -> Return to Normal Mode (16 m)
-```
-
-### 4.2 Pattern B — Request–Response Handshake (`UC1` Join / `UC4` Rejoin)
 ```mermaid
 sequenceDiagram
     participant Rear as Joining Truck / Rear Leader
     participant Front as Front Platoon Leader
-    participant Followers as Existing / Rear Followers
+    participant Followers as Platoon Followers
 
     Note over Rear: Pre-check (UC4): Radar <= 24 m & |Radar - GPS| <= 5 m
-    Rear->>Front: JoinRequest / RejoinRequest(corr_seq=1, gps, speed, members) [RELIABLE]
+    Rear->>Front: JoinRequest / RejoinRequest(corr_seq=1, gps, speed, members)
     Front->>Front: Verify capacity, speed & safety conditions
-    Front-->>Rear: JoinResponse / RejoinResponse(corr_seq=1, APPROVED, order, epoch+1, PlatoonInfo) [RELIABLE]
+    Front-->>Rear: JoinResponse / RejoinResponse(corr_seq=1, APPROVED, order, epoch+1, PlatoonInfo)
     Rear->>Rear: Transition role to Follower & store PlatoonInfo
-    opt Rear truck had trailing followers (UC4 Rejoin)
-        Rear->>Followers: LeadershipHandover(front_leader_id, epoch+1, merged_member_list)
-        Followers-->>Rear: ControlAck(corr_seq)
-    end
-    Front->>Followers: PlatoonInfo(epoch+1, merged_member_list, route) [TRANSIENT_LOCAL]
+    Front->>Followers: PlatoonInfo(epoch+1, merged_member_list, route)
     Followers-->>Front: ControlAck(corr_seq)
 ```
 
-### 4.3 Pattern C — Hop-by-Hop Emergency Relay with End-to-End `ACK` (`UC6`)
-```mermaid
-sequenceDiagram
-    participant T1 as Truck 1 (Leader)
-    participant T2 as Truck 2
-    participant T3 as Truck 3
-
-    Note over T1: Obstacle detected -> Apply local full brake
-    T1->>T2: EmergencyBrake(event_seq=7, target=T2)
-    T2->>T2: Apply brake immediately
-    T2-->>T1: EmergencyBrakeAck(event_seq=7)
-    T2->>T3: EmergencyBrake(event_seq=7, target=T3)
-    Note over T2,T3: Suppose first packet to T3 is lost!
-    T2--xT3: (Ack not received within 15 ms)
-    T2->>T3: EmergencyBrake(event_seq=7, target=T3) [Fast Retransmit]
-    T3->>T3: Apply brake (deduplicates event_seq=7 on future retries)
-    T3-->>T2: EmergencyBrakeAck(event_seq=7)
-```
-
-### 4.4 Pattern D — Autonomous Split & Leader Failure Takeover (`UC3`, `UC7`, `UC8`)
-```mermaid
-sequenceDiagram
-    participant T1 as Truck 1 (Old Leader)
-    participant T2 as Truck 2
-    participant T3 as Truck 3 (Split / Takeover Point)
-    participant T4 as Truck 4
-
-    alt UC3: Traffic Light or Cut-In Split at T3
-        Note over T3: Radar gap > 32 m (or |Radar - GPS| > 5 m)<br/>T3 immediately promotes itself to Leader (epoch+1)
-        par Notify Trailing Followers
-            T3->>T4: NewLeaderAnnounce(leader=T3, epoch+1)
-            T4-->>T3: ControlAck
-        and Notify Former Leader
-            T3->>T1: SplitNotice(removed=[T3, T4])
-            T1-->>T3: ControlAck
-        end
-    else UC7: Leader (T1) Sudden Breakdown
-        T1->>T2: FailureAlert(failed=T1, BREAKDOWN) [or 200 ms timeout + pull-out]
-        T2-->>T1: ControlAck
-        Note over T2: T2 reads cached PlatoonDataStorage<br/>& promotes itself to Leader within 50 ms
-        T2->>T3: NewLeaderAnnounce(leader=T2, epoch+1, updated_members)
-        T2->>T4: NewLeaderAnnounce(leader=T2, epoch+1, updated_members)
-        T3-->>T2: ControlAck
-        T4-->>T2: ControlAck
-    end
-```
-
----
-
-## 5. Communication Link State Machine (Per Neighbor)
-
-Each truck maintains a DDS liveliness state for its directly preceding and following platoon neighbors:
-
-```mermaid
-stateDiagram-v2
-    direction LR
-
-    [*] --> Connected : First TruckStatus received
-
-    state "Connected (< 100 ms)" as Connected
-    Connected : Normal Mode (~16 m gap)
-    Connected : All DDS topics active
-
-    state "Suspect (100 - 199 ms)" as Suspect
-    Suspect : Missed 2 TruckStatus cycles
-    Suspect : Keep Normal Mode, monitor closely
-
-    state "Lost (>= 200 ms)" as Lost
-    Lost : DDS on_liveliness_lost triggered
-    Lost : Enter Safe Mode (~36 m radar gap)
-    Lost : Disable Join / Rejoin requests
-
-    Connected --> Suspect : 100 ms without TruckStatus
-    Suspect --> Connected : TruckStatus received (< 200 ms)
-    Suspect --> Lost : 200 ms without TruckStatus
-    Lost --> Connected : TruckStatus + GPS restored
-```
