@@ -62,39 +62,36 @@
 ```mermaid
 classDiagram
     class Truck {
-        <<system block>>
+        <<system>>
     }
     class PlatoonManager {
-        <<block>>
-        formPlatoon()
-        openForJoining()
-        decideJoinRequest()
+        <<manager>>
+        formAndOpen()
+        handleJoinRequest()
         checkCapacity()
-        assignOrder()
-        updateMemberList()
-        closeForJoining()
+        closeToJoin()
     }
     class CommunicationUnit {
-        <<block>>
-        sendPlatoonInfo()
-        receiveJoinRequest()
-        sendJoinAck()
+        <<communication>>
+        sendInfo()
+        receiveRequest()
+        sendAck()
     }
     class PlatoonDataStorage {
-        <<block>>
+        <<storage>>
         platoonID
         leaderID
         memberList
         memberCount
-        maxMembers = 4
-        joinStatus : {Open, Closed}
+        maxMembers
+        joinStatus
         order
     }
     class Driver {
-        <<external actor>>
+        <<actor>>
     }
     class JoiningTruck {
-        <<external actor>>
+        <<actor>>
     }
 
     Truck *-- PlatoonManager
@@ -107,6 +104,8 @@ classDiagram
     JoiningTruck --> CommunicationUnit : JoinRequest
 ```
 
+`PlatoonDataStorage` keeps a maximum of four members; `memberCount` includes the lead truck, and `joinStatus` is `Open` or `Closed`.
+
 ### 4.3 Activity Diagram
 
 - **Flow:** initiate formation → form platoon with the lead as member one → open joining → announce availability → receive JoinRequest → check capacity/status → decline if full/closed or decide whether to accept → on acceptance assign order and update member list/count → if count reaches four, close joining; otherwise remain open.
@@ -116,25 +115,25 @@ classDiagram
 ```mermaid
 flowchart TD
     Start((Start))
-    FormReq["Lead truck's driver initiates platoon formation"]
-    Form["Lead truck forms platoon"]
-    Initialize["Initialize memberCount = 1 (lead); maxMembers = 4"]
-    Open["Set platoon status to open for joining"]
-    Announce["Broadcast PlatoonInfo with open status"]
-    Wait["Wait for JoinRequest"]
-    Request["Receive JoinRequest"]
-    Capacity{"memberCount = 4 or joinStatus = Closed?"}
-    Full["Send JoinAck: declined, reason = PlatoonFull"]
-    Decide{"Lead accepts request?"}
-    Decline["Send JoinAck: declined, reason = LeaderDeclined"]
-    Assign["Assign order to joining truck"]
-    Update["Add truck to member list; increment memberCount"]
-    AcceptClosed["Send JoinAck: accepted with assigned order"]
-    AcceptOpen["Send JoinAck: accepted with assigned order"]
-    AtCapacity{"memberCount = 4?"}
-    Close["Set joinStatus = Closed"]
-    InfoClosed["Broadcast PlatoonInfo: Closed, 4 members"]
-    InfoOpen["Broadcast updated PlatoonInfo: Open"]
+    FormReq["Driver initiates<br/>platoon formation"]
+    Form["Create platoon"]
+    Initialize["Count = 1 (lead)<br/>Max = 4"]
+    Open["Join status: Open"]
+    Announce["Broadcast: Open"]
+    Wait["Wait for request"]
+    Request["Receive request"]
+    Capacity{"Closed or<br/>count = 4?"}
+    Full["Decline: full"]
+    Decide{"Lead accepts?"}
+    Decline["Decline: leader decision"]
+    Assign["Assign order"]
+    Update["Add member<br/>count + 1"]
+    AcceptClosed["Accept: send order"]
+    AcceptOpen["Accept: send order"]
+    AtCapacity{"Count = 4?"}
+    Close["Set status: Closed"]
+    InfoClosed["Broadcast: Closed<br/>4 members"]
+    InfoOpen["Broadcast: Open"]
     Start --> FormReq --> Form --> Initialize --> Open --> Announce --> Wait
     Wait --> Request --> Capacity
     Capacity -- Yes --> Full --> Wait
@@ -148,38 +147,41 @@ flowchart TD
 ### 4.4 Sequence Diagram
 
 - **Lifelines:** Lead Truck Driver, Lead Truck, Joining Truck Driver, Joining Truck.
-- **Fragments:** `loop` for join requests while the platoon is open; `alt` for acceptance or decline.
+- **Fragments:** `loop` for requests even after closure; `alt` for capacity and the lead's decision.
 
 ```mermaid
 sequenceDiagram
-    actor LeadDriver as Lead Truck Driver
-    actor JoiningDriver as Joining Truck Driver
-    participant T1 as Lead Truck
-    participant T2 as Joining Truck
+    participant LD as Lead driver
+    participant T1 as Lead truck
+    participant JD as Join driver
+    participant T2 as Joining truck
 
-    LeadDriver->>T1: InitiateFormation
-    T1->>T1: Create platoon; initialize member list with lead (memberCount=1, maxMembers=4)
-    T1->>T1: Set joinStatus = Open
-    T1-->>T2: PlatoonInfo(platoonID, leaderID, memberList, Open)
+    LD->>T1: Initiate formation
+    T1->>T1: Create platoon
+    T1->>T1: Set count 1 of max 4
+    T1->>T1: Set status Open
+    T1-->>T2: PlatoonInfo: Open
 
-    loop For each JoinRequest, including after closure
-        JoiningDriver->>T2: RequestToJoin(platoonID)
-        T2->>T1: JoinRequest(truckID, seq)
-        alt joinStatus = Closed or memberCount = 4
-            T1-->>T2: JoinAck(declined, reason=PlatoonFull, seq)
-        else joinStatus = Open and memberCount < 4
+    loop Each request even after closure
+        JD->>T2: Request to join
+        T2->>T1: JoinRequest: truck ID / seq
+        alt Closed or count = 4
+            T1-->>T2: JoinAck: decline / full
+        else Open and count < 4
             alt Lead accepts request
-                T1->>T1: Assign order; add member; increment memberCount
-                alt memberCount = 4
-                    T1->>T1: Set joinStatus = Closed
-                    T1-->>T2: JoinAck(accepted, order, seq)
-                    T1-->>T2: PlatoonInfo(memberCount=4, joinStatus=Closed)
-                else memberCount < 4
-                    T1-->>T2: JoinAck(accepted, order, seq)
-                    T1-->>T2: PlatoonInfo(memberCount=n, joinStatus=Open)
+                T1->>T1: Assign order
+                T1->>T1: Add member
+                T1->>T1: Increment count
+                alt Count = 4
+                    T1->>T1: Set status Closed
+                    T1-->>T2: JoinAck: accept / order
+                    T1-->>T2: PlatoonInfo: Closed
+                else Count < 4
+                    T1-->>T2: JoinAck: accept / order
+                    T1-->>T2: PlatoonInfo: Open
                 end
             else Lead declines request
-                T1-->>T2: JoinAck(declined, reason=LeaderDeclined, seq)
+                T1-->>T2: JoinAck: decline / leader decision
             end
         end
     end
