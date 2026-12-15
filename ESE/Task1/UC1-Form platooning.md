@@ -63,28 +63,31 @@ classDiagram
     class Truck {
         <<system>>
     }
-    class PlatoonMgr {
+    class PlatoonManager {
         <<manager>>
-        formAndOpen()
-        handleRequest()
-        checkCapacity()
-        closeToJoin()
+        formPlatoon()
+        openForJoining()
+        handleJoinRequest()
+        checkMemberLimit()
+        assignJoiningOrder()
+        closeToJoinRequests()
     }
-    class CommsUnit {
+    class CommunicationUnit {
         <<communication>>
-        sendInfo()
-        receiveJoin()
-        sendAck()
+        announcePlatoon()
+        receiveJoinRequest()
+        sendJoinAcknowledgement()
+        broadcastMemberUpdate()
     }
-    class DataStore {
+    class PlatoonDataStorage {
         <<storage>>
-        platoonID
-        leaderID
-        memberList
-        memberCount
-        maxMembers
-        joinStatus
-        order
+        platoonID : ID
+        leaderID : ID
+        memberList : TruckID[4]
+        memberCount : integer
+        maxMembers : 4
+        joinStatus : Open or Closed
+        order : integer
     }
     class LeadDriver {
         <<actor>>
@@ -93,14 +96,14 @@ classDiagram
         <<actor>>
     }
 
-    Truck *-- PlatoonMgr
-    Truck *-- CommsUnit
-    Truck *-- DataStore
-    PlatoonMgr --> DataStore : create and update
-    PlatoonMgr --> CommsUnit : send and receive
-    LeadDriver --> PlatoonMgr : initiate
-    CommsUnit --> JoiningTruck : info and ack
-    JoiningTruck --> CommsUnit : join request
+    Truck *-- PlatoonManager
+    Truck *-- CommunicationUnit
+    Truck *-- PlatoonDataStorage
+    PlatoonManager --> PlatoonDataStorage : create and update
+    PlatoonManager --> CommunicationUnit : send and receive
+    LeadDriver --> PlatoonManager : initiate
+    CommunicationUnit --> JoiningTruck : info and ack
+    JoiningTruck --> CommunicationUnit : join request
 ```
 
 `PlatoonDataStorage` keeps a maximum of four members; `memberCount` includes the lead truck, and `joinStatus` is `Open` or `Closed`.
