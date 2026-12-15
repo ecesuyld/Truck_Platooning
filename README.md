@@ -80,11 +80,12 @@
 - **Lifelines:** Truck 1–4 (Other Truck), Radar, GPS (of Truck 3)
 - **Fragments:**
   - `loop`: status exchange every 50 ms
-  - `alt`: split vs. else
-  - `opt`: widen gap for cut-in vehicle
-  - `par`: two platoons exchange status
+  - `alt`: split vs. else 
+  - `opt`: [if], widen gap for cut-in vehicle
+  - `par`: [parallel] two platoons exchange status
   - 
-<img width="727" height="669" alt="image" src="https://github.com/user-attachments/assets/30c930d1-51ca-43e2-9525-0363da0cd8a0" />
+<img width="752" height="688" alt="image" src="https://github.com/user-attachments/assets/fdaa6581-1477-4e8e-997a-7a14bad7351a" />
+
 
 
 ### 4.5 Design Decisions
