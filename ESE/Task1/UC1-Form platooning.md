@@ -50,7 +50,7 @@
 - **Triggers:** the lead truck's driver initiates platoon formation; another truck's driver requests to join an open platoon.
 - **Actors:** Driver, Lead Truck, Joining Truck.
 - **Related requirements:** REQ-11, REQ-12, REQ-13, REQ-14.
-- **Main flow:** the lead truck's driver initiates platoon formation → lead truck creates the platoon and opens it to join requests → joining truck sends `JoinRequest` → lead truck accepts → lead truck assigns the joining truck's order, updates the member list and count, and sends `JoinAck` and updated `PlatoonInfo` → when the count reaches four, the lead truck closes the platoon to new members.
+- **Main flow:** the lead truck's driver initiates platoon formation → lead truck creates the platoon and opens it to join requests → joining truck sends `JoinRequest` → lead truck accepts → lead truck assigns the joining truck's order, updates the member list and count, and sends `JoinResponse` (`APPROVED`) and updated `PlatoonInfo` → when the count reaches four, the lead truck closes the platoon to new members.
 
 ### 4.2 Block Definition Diagram
 
@@ -99,7 +99,7 @@ classDiagram
     PlatoonManager --> PlatoonDataStorage : creates / updates
     PlatoonManager --> CommunicationUnit : requests messages
     Driver --> PlatoonManager : formation initiation
-    CommunicationUnit --> JoiningTruck : PlatoonInfo / JoinAck
+    CommunicationUnit --> JoiningTruck : PlatoonInfo / JoinResponse
     JoiningTruck --> CommunicationUnit : JoinRequest
 ```
 
@@ -108,9 +108,11 @@ classDiagram
 ### 4.3 Activity Diagram
 
 - **Partitions:** Lead Truck, Joining Truck, Driver.
-- **Lead Truck:** initialize platoon (count = 1) → broadcast platoon → receive join request → check capacity → accept, increment the count and send the platoon information, or decline with a reason → broadcast again while count < 4. When count = 4: end broadcast, then at the same time (fork) continue with UC2 (Drive in platoon) and keep listening, so that later requests are declined as full.
+- **Driver:** the lead truck's driver initiates the platoon (REQ-11); the joining truck's driver decides to join.
+- **Lead Truck:** initialize platoon (count = 1) → broadcast platoon → receive `JoinRequest` → check capacity → lead decides → accept, assign the order, increment the count and send `JoinResponse` (`APPROVED`) with `PlatoonInfo`, or send `JoinResponse` (`REJECTED`) with the reason (platoon full or leader decision) → broadcast again while count < 4. When count = 4: end broadcast, then at the same time (fork) continue with UC2 (Drive in platoon) and keep listening, so that later requests are declined as full.
 - **Joining Truck:** receives the broadcast and the driver's request, sends the join request, then either stores a local copy of the platoon information (joined) or receives the decline with its reason (declined).
 - **Notation:** solid arrows = control flow; dashed arrows = signals / messages; black circle = initial node; double circle = final node; black bar = fork; circle with ✕ = flow final (only that flow ends, listening continues).
+- **Message names** follow the [DPS Task 1 protocol](../../DPS/Task1/communication_protocol_spec.md).
 
 ```mermaid
 flowchart TD
@@ -120,12 +122,13 @@ flowchart TD
         Init["Initialize platoon format"]
         Count["Initialize count = 1"]
         Broadcast["Broadcast platoon"]
-        RxJoin["Receive join request"]
+        RxJoin["Receive JoinRequest"]
         Cap{"Count < 4?"}
-        Decline["Decline request and<br/>send decline message<br/>with reason"]
-        Accept["Accept request"]
+        LeadOK{"Lead accepts?"}
+        Decline["Decline request and<br/>send JoinResponse<br/>with reason"]
+        Accept["Accept request and<br/>assign order"]
         Inc["Increment count<br/>(count = count + 1)"]
-        SendInfo["Send platoon info, route,<br/>destination, member list and ID"]
+        SendInfo["Send JoinResponse with order<br/>and PlatoonInfo (route,<br/>destination, member list, ID)"]
         Merge{" "}
         More{"Is count < 4?"}
         EndB["End broadcast"]
@@ -137,24 +140,28 @@ flowchart TD
     subgraph JOIN["Joining Truck"]
         direction TB
         J0((" "))
-        SendJoin["Receive broadcast and<br/>send join request"]
-        RxInfo["Receive platoon<br/>info and ID"]
+        SendJoin["Receive broadcast and<br/>send JoinRequest"]
+        RxInfo["Receive order<br/>and PlatoonInfo"]
         Store["Store local copy of route,<br/>destination and member list"]
         Joined((("Joined")))
-        RxDecline["Receive decline<br/>notification with reason"]
+        RxDecline["Receive rejection<br/>with reason"]
         Declined((("Declined")))
     end
 
     subgraph DRV["Driver"]
         direction TB
+        DL((" "))
+        Initiate["Lead driver:<br/>initiate platoon formation"]
         D0((" "))
-        Decide["Decide to join platoon"]
+        Decide["Joining driver:<br/>decide to join platoon"]
     end
 
     %% Control flow
     L0 --> Init --> Count --> Broadcast --> Merge --> RxJoin --> Cap
     Cap -- "No" --> Decline --> Merge
-    Cap -- "Yes" --> Accept --> Inc --> SendInfo --> More
+    Cap -- "Yes" --> LeadOK
+    LeadOK -- "No" --> Decline
+    LeadOK -- "Yes" --> Accept --> Inc --> SendInfo --> More
     More -- "Yes" --> Broadcast
     More -- "No" --> EndB --> Fork
     Fork --> UC2 --> LEnd
@@ -162,17 +169,19 @@ flowchart TD
     J0 --> SendJoin
     RxInfo --> Store --> Joined
     RxDecline --> Declined
+    DL --> Initiate
     D0 --> Decide
 
     %% Signals / messages
+    Initiate -. "Formation request" .-> Init
     Decide -. "Driver request to join" .-> SendJoin
-    SendJoin -. "Join request" .-> RxJoin
-    SendInfo -. "Platoon info" .-> RxInfo
-    Decline -. "Decline: platoon full" ...-> RxDecline
+    SendJoin -. "JoinRequest" .-> RxJoin
+    SendInfo -. "JoinResponse: APPROVED" .-> RxInfo
+    Decline -. "JoinResponse: REJECTED" ...-> RxDecline
 
     classDef initial fill:#1f3f5b,stroke:#1f3f5b
     classDef bar fill:#000,stroke:#000,color:#000
-    class L0,J0,D0 initial
+    class L0,J0,DL,D0 initial
     class Fork bar
 ```
 
@@ -198,7 +207,7 @@ sequenceDiagram
         JD->>T2: Request to join
         T2->>T1: JoinRequest: truck ID / seq
         alt Closed or count = 4
-            T1-->>T2: JoinAck: decline / full
+            T1-->>T2: JoinResponse: REJECTED / platoon full
         else Open and count < 4
             alt Lead accepts request
                 T1->>T1: Assign order
@@ -206,14 +215,14 @@ sequenceDiagram
                 T1->>T1: Increment count
                 alt Count = 4
                     T1->>T1: Set status Closed
-                    T1-->>T2: JoinAck: accept / order
+                    T1-->>T2: JoinResponse: APPROVED / order
                     T1-->>T2: PlatoonInfo: Closed
                 else Count < 4
-                    T1-->>T2: JoinAck: accept / order
+                    T1-->>T2: JoinResponse: APPROVED / order
                     T1-->>T2: PlatoonInfo: Open
                 end
             else Lead declines request
-                T1-->>T2: JoinAck: decline / leader decision
+                T1-->>T2: JoinResponse: REJECTED / leader decision
             end
         end
     end
